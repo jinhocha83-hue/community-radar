@@ -903,15 +903,17 @@ const US_LIVE = [
         const batch = need.slice(i, i + 20);
         const items = await Promise.all(batch.map((id) => fetchJSON('https://hacker-news.firebaseio.com/v0/item/' + id + '.json', 7000).catch(() => null)));
         items.filter(Boolean).forEach((it) => {
-          if (posts.filter((p) => p.region === 'us').length >= 100) return;
-          if (posts.some((p) => p.hnId === it.id)) return;
-          posts.push(mkHnPost(it)); added++;
+          const ex = posts.find((p) => p.hnId === it.id);
+          if (!ex) return;                       // 검증된 링크만 유지 — 새 글은 추가하지 않고 점수만 갱신
+          ex.up = it.score || ex.up; ex.cm = it.descendants || ex.cm;
+          if (it.time) { ex.ts = it.time; ex.mins = Math.round(Date.now() / 1000 - it.time) / 60; }
+          added++;
         });
-        if (st) st.textContent = 'Hacker News ' + posts.filter((p) => p.region === 'us').length + '건 로드';
+        if (st) st.textContent = 'Hacker News 점수 동기화 중…';
         render();
       }
       hnLoaded = true;
-      if (st) { st.textContent = added ? '+ ' + added + '건 추가' : '최신 상태'; setTimeout(() => st.classList.add('hidden'), 2500); }
+      if (st) { st.textContent = added ? added + '건 점수 동기화' : '최신 상태'; setTimeout(() => st.classList.add('hidden'), 2500); }
     } catch (e) {
       console.warn('[radar] Hacker News 피드 로드 실패 — 기본 데이터 유지', e);
       if (st) { st.textContent = '실시간 로드 실패 (기본 데이터 유지)'; setTimeout(() => st.classList.add('hidden'), 3000); }
@@ -933,8 +935,7 @@ const US_LIVE = [
       items.forEach((it) => {
         const ex = posts.find((p) => p.hnId === it.id);
         if (ex) { ex.up = it.score || ex.up; ex.cm = it.descendants || ex.cm; ex.ts = it.time; ex.mins = Math.round((Date.now() / 1000 - it.time) / 60); hnUp++; return; }
-        if (posts.filter((p) => p.region === 'us').length >= 100) return;
-        posts.push(mkHnPost(it)); hnNew++;
+        // 검증되지 않은 새 글은 넣지 않는다(링크 100% 검증 원칙)
       });
     } catch (e) { console.warn('[radar] Hacker News 갱신 실패 — 기존 데이터 유지', e); failed.push('Hacker News'); }
     updateLastUpdated(); render();
